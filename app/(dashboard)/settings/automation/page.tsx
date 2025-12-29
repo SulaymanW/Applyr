@@ -1,6 +1,5 @@
 "use client";
 
-import { useUser } from "@clerk/nextjs";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { PageHeader } from "@/components/shared/page-header";
@@ -12,22 +11,17 @@ import { AutomationSettingsForm } from "@/components/settings/automation-setting
  * Allows users to configure their job scraping and automation preferences
  */
 export default function AutomationSettingsPage() {
-  const { user, isLoaded } = useUser();
-
-  // Get Convex user from Clerk ID
-  const convexUser = useQuery(
-    api.users.getUserByClerkId,
-    isLoaded && user ? { clerkId: user.id } : "skip"
-  );
+  // Get current user from Convex auth
+  const currentUser = useQuery(api.users.getCurrentUser);
 
   // Get automation settings
   const settings = useQuery(
     api.automationSettings.getSettings,
-    convexUser ? { userId: convexUser._id } : "skip"
+    currentUser ? { userId: currentUser._id } : "skip"
   );
 
   // Show loading state
-  if (!isLoaded || !convexUser || settings === undefined) {
+  if (!currentUser || settings === undefined) {
     return <LoadingPage text="Loading automation settings..." />;
   }
 
@@ -41,7 +35,7 @@ export default function AutomationSettingsPage() {
       {/* Settings Form */}
       <div className="max-w-2xl">
         <AutomationSettingsForm
-          userId={convexUser._id}
+          userId={currentUser._id}
           initialSettings={settings || undefined}
         />
       </div>

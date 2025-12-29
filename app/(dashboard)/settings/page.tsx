@@ -1,6 +1,6 @@
 "use client";
 
-import { useClerk } from "@clerk/nextjs";
+import { useAuthActions } from "@convex-dev/auth/react";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { SettingsForm } from "@/components/profile/settings-form";
@@ -11,7 +11,7 @@ import { toast } from "sonner";
  * Allows users to configure application preferences and settings
  */
 export default function SettingsPage() {
-  const { signOut } = useClerk();
+  const { signOut } = useAuthActions();
   const router = useRouter();
 
   const handleLogout = async () => {

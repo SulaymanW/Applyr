@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useUser } from "@clerk/nextjs";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +16,6 @@ import { Loader2, Search, AlertCircle, CheckCircle } from "lucide-react";
  * Allows users to scrape job listings from LinkedIn
  */
 export default function ScrapePage() {
-  const { user } = useUser();
   const [searchUrl, setSearchUrl] = useState("");
   const [useSampleData, setUseSampleData] = useState(false);
   const [isLoading, setIsLoading] = useState(false);

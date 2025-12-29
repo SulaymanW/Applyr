@@ -1,9 +1,7 @@
 "use client";
 
-import { useUser } from "@clerk/nextjs";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { useEffect, useMemo } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { LoadingPage } from "@/components/shared/loading-spinner";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -15,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { BarChart3, TrendingUp } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { TEST_USER, isTestMode, getTestOrRealUserId } from "@/lib/auth/test-user";
 
 /**
  * Analytics Page
@@ -23,55 +20,17 @@ import { TEST_USER, isTestMode, getTestOrRealUserId } from "@/lib/auth/test-user
  */
 export default function AnalyticsPage() {
   const router = useRouter();
-  const { user, isLoaded } = useUser();
-  const upsertUser = useMutation(api.users.upsertUser);
 
-  // Sync user with Convex database
-  useEffect(() => {
-    if (isLoaded && user) {
-      upsertUser({
-        clerkId: user.id,
-        email: user.primaryEmailAddress?.emailAddress || "",
-        fullName: user.fullName || undefined,
-        profileImage: user.imageUrl || undefined,
-      });
-    } else if (isLoaded && isTestMode() && !user) {
-      // In test mode without auth, use test user
-      upsertUser({
-        clerkId: TEST_USER.clerkId,
-        email: TEST_USER.email,
-        fullName: TEST_USER.fullName,
-        profileImage: TEST_USER.imageUrl,
-      });
-    }
-  }, [isLoaded, user, upsertUser]);
+  // Get current user from Convex auth
+  const currentUser = useQuery(api.users.getCurrentUser);
 
-  // Determine which user to query
-  const userClerkId = useMemo(() => {
-    if (user) return user.id;
-    if (isTestMode()) return TEST_USER.clerkId;
-    return null;
-  }, [user]);
+  // Get application stats (backend uses auth session, no userId needed)
+  const stats = useQuery(api.applications.getApplicationStats);
 
-  // Get user from Convex
-  const convexUser = useQuery(
-    api.users.getUserByClerkId,
-    userClerkId ? { clerkId: userClerkId } : "skip"
-  );
+  // Get applications list (backend uses auth session, no userId needed)
+  const applications = useQuery(api.applications.getApplications);
 
-  // Get application stats
-  const stats = useQuery(
-    api.applications.getApplicationStats,
-    convexUser ? { userId: convexUser._id } : "skip"
-  );
-
-  // Get applications list
-  const applications = useQuery(
-    api.applications.getApplications,
-    convexUser ? { userId: convexUser._id } : "skip"
-  );
-
-  if (!isLoaded || !convexUser || !stats) {
+  if (!currentUser || stats === undefined) {
     return <LoadingPage text="Loading analytics..." />;
   }
 

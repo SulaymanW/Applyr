@@ -8,7 +8,15 @@
  * @module
  */
 
+import type * as analytics from "../analytics.js";
 import type * as applications from "../applications.js";
+import type * as auth from "../auth.js";
+import type * as automationSettings from "../automationSettings.js";
+import type * as companies from "../companies.js";
+import type * as documents from "../documents.js";
+import type * as http from "../http.js";
+import type * as jobListings from "../jobListings.js";
+import type * as seed from "../seed.js";
 import type * as users from "../users.js";
 
 import type {
@@ -18,7 +26,15 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  analytics: typeof analytics;
   applications: typeof applications;
+  auth: typeof auth;
+  automationSettings: typeof automationSettings;
+  companies: typeof companies;
+  documents: typeof documents;
+  http: typeof http;
+  jobListings: typeof jobListings;
+  seed: typeof seed;
   users: typeof users;
 }>;
 

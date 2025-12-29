@@ -12,8 +12,12 @@ export const getApplications = query({
         search: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
-        const userId = await getAuthSessionId(ctx);
-        if (!userId) throw new Error("Not authenticated");
+        const sessionId = await getAuthSessionId(ctx);
+        if (!sessionId) throw new Error("Not authenticated");
+
+        const session = await ctx.db.get(sessionId);
+        if (!session || !session.userId) throw new Error("Invalid session");
+        const userId = session.userId;
 
         let applications;
 
@@ -66,8 +70,12 @@ export const getApplication = query({
  */
 export const getApplicationStats = query({
     handler: async (ctx) => {
-        const userId = await getAuthSessionId(ctx);
-        if (!userId) throw new Error("Not authenticated");
+        const sessionId = await getAuthSessionId(ctx);
+        if (!sessionId) throw new Error("Not authenticated");
+
+        const session = await ctx.db.get(sessionId);
+        if (!session || !session.userId) throw new Error("Invalid session");
+        const userId = session.userId;
 
         const applications = await ctx.db
             .query("applications")
@@ -126,13 +134,17 @@ export const createApplication = mutation({
         appliedAt: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
-        const userId = await getAuthSessionId(ctx);
-        if (!userId) throw new Error("Not authenticated");
+        const sessionId = await getAuthSessionId(ctx);
+        if (!sessionId) throw new Error("Not authenticated");
+
+        // Get the actual user ID from the session
+        const session = await ctx.db.get(sessionId);
+        if (!session || !session.userId) throw new Error("Invalid session");
 
         const now = Date.now();
 
         const applicationId = await ctx.db.insert("applications", {
-            userId,
+            userId: session.userId,
             ...args,
             statusHistory: [
                 {

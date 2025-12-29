@@ -11,7 +11,12 @@ export const getCurrentUser = query({
     const sessionId = await getAuthSessionId(ctx);
     if (!sessionId) return null;
 
-    return await ctx.db.get(sessionId);
+    // Get the session to extract the userId
+    const session = await ctx.db.get(sessionId);
+    if (!session || !session.userId) return null;
+
+    // Return the actual user document
+    return await ctx.db.get(session.userId);
   },
 });
 
@@ -44,10 +49,15 @@ export const getOrCreateUserProfile = mutation({
     const sessionId = await getAuthSessionId(ctx);
     if (!sessionId) throw new Error("Not authenticated");
 
+    // Get actual user ID from session
+    const session = await ctx.db.get(sessionId);
+    if (!session || !session.userId) throw new Error("Invalid session");
+    const userId = session.userId;
+
     // Check if profile exists
     const existing = await ctx.db
       .query("userProfiles")
-      .withIndex("by_user_id", (q) => q.eq("userId", sessionId))
+      .withIndex("by_user_id", (q) => q.eq("userId", userId))
       .first();
 
     if (existing) {
@@ -56,7 +66,7 @@ export const getOrCreateUserProfile = mutation({
 
     // Create new profile
     const profileId = await ctx.db.insert("userProfiles", {
-      userId: sessionId,
+      userId: userId,
       email: args.email,
       fullName: args.fullName,
       profileImage: args.profileImage,
@@ -91,9 +101,14 @@ export const updateUserProfile = mutation({
     const sessionId = await getAuthSessionId(ctx);
     if (!sessionId) throw new Error("Not authenticated");
 
+    // Get actual user ID from session
+    const session = await ctx.db.get(sessionId);
+    if (!session || !session.userId) throw new Error("Invalid session");
+    const userId = session.userId;
+
     const profile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_user_id", (q) => q.eq("userId", sessionId))
+      .withIndex("by_user_id", (q) => q.eq("userId", userId))
       .first();
 
     if (!profile) throw new Error("User profile not found");
@@ -117,9 +132,14 @@ export const updateUserPreferences = mutation({
     const sessionId = await getAuthSessionId(ctx);
     if (!sessionId) throw new Error("Not authenticated");
 
+    // Get actual user ID from session
+    const session = await ctx.db.get(sessionId);
+    if (!session || !session.userId) throw new Error("Invalid session");
+    const userId = session.userId;
+
     const profile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_user_id", (q) => q.eq("userId", sessionId))
+      .withIndex("by_user_id", (q) => q.eq("userId", userId))
       .first();
 
     if (!profile) throw new Error("User profile not found");

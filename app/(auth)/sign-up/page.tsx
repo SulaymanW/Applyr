@@ -38,12 +38,17 @@ export default function SignUpPage() {
     setIsLoading(true);
 
     try {
+      // Sign up with Convex Password provider
       await signIn("password", { email, password, flow: "signUp" });
+
       toast.success("Account created successfully!");
       router.push("/dashboard");
-    } catch (error) {
+    } catch (error: any) {
       console.error("Sign up error:", error);
-      toast.error("Failed to create account. Email may already be in use.");
+
+      // Show specific error message if available
+      const errorMessage = error?.message || error?.toString() || "Failed to create account";
+      toast.error(errorMessage);
     } finally {
       setIsLoading(false);
     }

@@ -1,9 +1,8 @@
 "use client";
 
-import { useUser } from "@clerk/nextjs";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { LoadingPage } from "@/components/shared/loading-spinner";
 import { ProfileForm, type ProfileFormValues } from "@/components/profile/profile-form";
@@ -14,33 +13,29 @@ import { toast } from "sonner";
  * Allows users to view and edit their profile information
  */
 export default function ProfilePage() {
-  const { user } = useUser();
   const [isLoading, setIsLoading] = useState(false);
 
-  // Get user from Convex
-  const convexUser = useQuery(
-    api.users.getUserByClerkId,
-    user ? { clerkId: user.id } : "skip"
+  // Get current user from Convex auth
+  const currentUser = useQuery(api.users.getCurrentUser);
+
+  // Get user profile
+  const userProfile = useQuery(
+    api.users.getUserProfile,
+    currentUser ? { userId: currentUser._id } : "skip"
   );
 
-  const updateUser = useMutation(api.users.updateUser);
+  const updateProfile = useMutation(api.users.updateUserProfile);
 
   const handleSubmit = async (values: ProfileFormValues) => {
-    if (!convexUser) return;
-
     setIsLoading(true);
     try {
-      await updateUser({
-        userId: convexUser._id,
-        updates: {
-          fullName: values.fullName,
-          email: values.email,
-          bio: values.bio,
-          location: values.location,
-          phone: values.phone,
-          linkedinUrl: values.linkedinUrl,
-          portfolioUrl: values.portfolioUrl,
-        },
+      await updateProfile({
+        fullName: values.fullName,
+        bio: values.bio,
+        location: values.location,
+        phone: values.phone,
+        linkedIn: values.linkedinUrl,
+        portfolio: values.portfolioUrl,
       });
       toast.success("Profile updated successfully");
     } catch (error) {
@@ -51,7 +46,7 @@ export default function ProfilePage() {
     }
   };
 
-  if (!user || !convexUser) {
+  if (!currentUser) {
     return <LoadingPage text="Loading your profile..." />;
   }
 
@@ -64,15 +59,15 @@ export default function ProfilePage() {
 
       <ProfileForm
         initialValues={{
-          fullName: convexUser.fullName || "",
-          email: convexUser.email,
-          bio: convexUser.bio,
-          location: convexUser.location,
-          phone: convexUser.phone,
-          linkedinUrl: convexUser.linkedinUrl,
-          portfolioUrl: convexUser.portfolioUrl,
+          fullName: userProfile?.fullName || currentUser.name || "",
+          email: currentUser.email || "",
+          bio: userProfile?.bio,
+          location: userProfile?.location,
+          phone: userProfile?.phone,
+          linkedinUrl: userProfile?.linkedIn,
+          portfolioUrl: userProfile?.portfolio,
         }}
-        profileImage={user.imageUrl}
+        profileImage={currentUser.image}
         onSubmit={handleSubmit}
         isLoading={isLoading}
       />

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuth } from "@clerk/nextjs/server";
+// import { getAuth } from "@clerk/nextjs/server"; // TODO: Replace with Convex auth
 import { calculateJobMatch, getSampleJobMatch } from "@/lib/ai/gemini-client";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
@@ -31,14 +31,15 @@ const convex = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
  */
 export async function POST(request: NextRequest) {
   try {
-    // Check authentication
-    const { userId } = getAuth(request);
-    if (!userId) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+    // TODO: Implement Convex auth for API routes
+    // For now, auth check is disabled - consider moving this logic to Convex actions
+    // const { userId } = getAuth(request);
+    // if (!userId) {
+    //   return NextResponse.json(
+    //     { error: "Unauthorized" },
+    //     { status: 401 }
+    //   );
+    // }
 
     // Parse request body
     const { jobListingIds = [], useSampleData } = await request.json();

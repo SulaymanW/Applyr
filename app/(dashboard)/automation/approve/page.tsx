@@ -1,6 +1,5 @@
 "use client";
 
-import { useUser } from "@clerk/nextjs";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { PageHeader } from "@/components/shared/page-header";
@@ -19,23 +18,19 @@ import { useState } from "react";
  * Users can approve jobs for later application or reject them
  */
 export default function ApproveJobsPage() {
-  const { user, isLoaded } = useUser();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
-  // Get Convex user from Clerk ID
-  const convexUser = useQuery(
-    api.users.getUserByClerkId,
-    isLoaded && user ? { clerkId: user.id } : "skip"
-  );
+  // Get current user from Convex auth
+  const currentUser = useQuery(api.users.getCurrentUser);
 
   // Get pending jobs
   const pendingJobs = useQuery(
     api.jobListings.getJobListings,
-    convexUser ? { userId: convexUser._id, status: "pending" } : "skip"
+    currentUser ? { userId: currentUser._id, status: "pending" } : "skip"
   );
 
   // Show loading state
-  if (!isLoaded || !convexUser || pendingJobs === undefined) {
+  if (!currentUser || pendingJobs === undefined) {
     return <LoadingPage text="Loading jobs for approval..." />;
   }
 
