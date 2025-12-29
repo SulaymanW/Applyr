@@ -3,218 +3,121 @@
 import { useUser } from "@clerk/nextjs";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { useEffect } from "react";
-import Link from "next/link";
-import { Plus, Briefcase, Clock, CheckCircle2, XCircle } from "lucide-react";
+import { useEffect, useMemo } from "react";
+import { PageHeader } from "@/components/shared/page-header";
+import { LoadingPage } from "@/components/shared/loading-spinner";
+import { StatsCards } from "@/components/charts/stats-cards";
+import { ConversionFunnel } from "@/components/charts/conversion-funnel";
+import { StatusDistribution } from "@/components/charts/status-distribution";
+import { ApplicationsChart } from "@/components/charts/applications-chart";
+import { Plus, Briefcase } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useRouter } from "next/navigation";
+import { TEST_USER, isTestMode, getTestOrRealUserId } from "@/lib/auth/test-user";
 
 /**
  * Dashboard Page
- * Shows application statistics and quick actions
+ * Shows application statistics and analytics with charts
  */
 export default function DashboardPage() {
-    const { user } = useUser();
-    const upsertUser = useMutation(api.users.upsertUser);
+  const router = useRouter();
+  const { user, isLoaded } = useUser();
+  const upsertUser = useMutation(api.users.upsertUser);
 
-    // Sync user with Convex database
-    useEffect(() => {
-        if (user) {
-            upsertUser({
-                clerkId: user.id,
-                email: user.primaryEmailAddress?.emailAddress || "",
-                fullName: user.fullName || undefined,
-                profileImage: user.imageUrl || undefined,
-            });
-        }
-    }, [user, upsertUser]);
-
-    // Get user from Convex
-    const convexUser = useQuery(
-        api.users.getUserByClerkId,
-        user ? { clerkId: user.id } : "skip"
-    );
-
-    // Get application stats
-    const stats = useQuery(
-        api.applications.getApplicationStats,
-        convexUser ? { userId: convexUser._id } : "skip"
-    );
-
-    // Get applications list
-    const applications = useQuery(
-        api.applications.getApplications,
-        convexUser ? { userId: convexUser._id } : "skip"
-    );
-
-    if (!user || !convexUser) {
-        return (
-            <div className="flex items-center justify-center min-h-screen">
-                <div className="animate-pulse text-muted-foreground">Loading...</div>
-            </div>
-        );
+  // Sync user with Convex database
+  useEffect(() => {
+    if (isLoaded && user) {
+      upsertUser({
+        clerkId: user.id,
+        email: user.primaryEmailAddress?.emailAddress || "",
+        fullName: user.fullName || undefined,
+        profileImage: user.imageUrl || undefined,
+      });
+    } else if (isLoaded && isTestMode() && !user) {
+      // In test mode without auth, use test user
+      upsertUser({
+        clerkId: TEST_USER.clerkId,
+        email: TEST_USER.email,
+        fullName: TEST_USER.fullName,
+        profileImage: TEST_USER.imageUrl,
+      });
     }
+  }, [isLoaded, user, upsertUser]);
 
-    return (
-        <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-            {/* Header */}
-            <header className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-                <div className="container mx-auto px-4 py-6">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-                                Job Magnet
-                            </h1>
-                            <p className="text-muted-foreground mt-1">
-                                Welcome back, {user.firstName || "there"}!
-                            </p>
-                        </div>
-                        <Link
-                            href="/dashboard/applications/new"
-                            className="inline-flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-medium hover:shadow-lg transition-all"
-                        >
-                            <Plus className="h-5 w-5" />
-                            <span>Add Application</span>
-                        </Link>
-                    </div>
-                </div>
-            </header>
+  // Determine which user to query
+  const userClerkId = useMemo(() => {
+    if (user) return user.id;
+    if (isTestMode()) return TEST_USER.clerkId;
+    return null;
+  }, [user]);
 
-            {/* Main Content */}
-            <main className="container mx-auto px-4 py-8">
-                {/* Stats Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                    <StatCard
-                        icon={<Briefcase className="h-6 w-6 text-blue-600" />}
-                        label="Total Applications"
-                        value={stats?.total || 0}
-                        bgColor="bg-blue-50 dark:bg-blue-900/20"
-                    />
-                    <StatCard
-                        icon={<Clock className="h-6 w-6 text-orange-600" />}
-                        label="In Progress"
-                        value={(stats?.applied || 0) + (stats?.interview || 0)}
-                        bgColor="bg-orange-50 dark:bg-orange-900/20"
-                    />
-                    <StatCard
-                        icon={<CheckCircle2 className="h-6 w-6 text-green-600" />}
-                        label="Offers Received"
-                        value={stats?.offer || 0}
-                        bgColor="bg-green-50 dark:bg-green-900/20"
-                    />
-                    <StatCard
-                        icon={<XCircle className="h-6 w-6 text-red-600" />}
-                        label="Rejected"
-                        value={stats?.rejected || 0}
-                        bgColor="bg-red-50 dark:bg-red-900/20"
-                    />
-                </div>
+  // Get user from Convex
+  const convexUser = useQuery(
+    api.users.getUserByClerkId,
+    userClerkId ? { clerkId: userClerkId } : "skip"
+  );
 
-                {/* Conversion Rates */}
-                {stats && stats.total > 0 && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-                        <div className="bg-white dark:bg-gray-800 rounded-lg p-6 border border-gray-200 dark:border-gray-700">
-                            <h3 className="text-lg font-semibold mb-2">Interview Rate</h3>
-                            <p className="text-3xl font-bold text-purple-600">
-                                {stats.interviewRate}%
-                            </p>
-                            <p className="text-sm text-muted-foreground mt-1">
-                                of applications lead to interviews
-                            </p>
-                        </div>
-                        <div className="bg-white dark:bg-gray-800 rounded-lg p-6 border border-gray-200 dark:border-gray-700">
-                            <h3 className="text-lg font-semibold mb-2">Offer Rate</h3>
-                            <p className="text-3xl font-bold text-green-600">
-                                {stats.offerRate}%
-                            </p>
-                            <p className="text-sm text-muted-foreground mt-1">
-                                of interviews result in offers
-                            </p>
-                        </div>
-                    </div>
-                )}
+  // Get application stats
+  const stats = useQuery(
+    api.applications.getApplicationStats,
+    convexUser ? { userId: convexUser._id } : "skip"
+  );
 
-                {/* Recent Applications */}
-                <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
-                    <div className="p-6 border-b border-gray-200 dark:border-gray-700">
-                        <h2 className="text-xl font-semibold">Recent Applications</h2>
-                    </div>
+  // Get applications list
+  const applications = useQuery(
+    api.applications.getApplications,
+    convexUser ? { userId: convexUser._id } : "skip"
+  );
 
-                    {!applications || applications.length === 0 ? (
-                        <div className="p-12 text-center">
-                            <Briefcase className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-                            <h3 className="text-lg font-semibold mb-2">No applications yet</h3>
-                            <p className="text-muted-foreground mb-6">
-                                Start tracking your job applications to stay organized
-                            </p>
-                            <Link
-                                href="/dashboard/applications/new"
-                                className="inline-flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-medium hover:shadow-lg transition-all"
-                            >
-                                <Plus className="h-5 w-5" />
-                                <span>Add Your First Application</span>
-                            </Link>
-                        </div>
-                    ) : (
-                        <div className="divide-y divide-gray-200 dark:divide-gray-700">
-                            {applications.slice(0, 5).map((app) => (
-                                <div
-                                    key={app._id}
-                                    className="p-6 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
-                                >
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <h3 className="font-semibold text-lg">{app.jobTitle}</h3>
-                                            <p className="text-muted-foreground">{app.companyName}</p>
-                                        </div>
-                                        <span className={`px-3 py-1 rounded-full text-sm font-medium ${getStatusColor(app.status)}`}>
-                                            {app.status}
-                                        </span>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-            </main>
+  if (!isLoaded || !convexUser || !stats) {
+    return <LoadingPage text="Loading your dashboard..." />;
+  }
+
+  const hasApplications = (applications?.length || 0) > 0;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Dashboard"
+        description="Overview of your job application progress"
+        action={{
+          label: "Add Application",
+          icon: <Plus className="h-4 w-4" />,
+          onClick: () => router.push("/applications/new"),
+        }}
+      />
+
+      {hasApplications ? (
+        <>
+          {/* Stats Cards */}
+          <StatsCards stats={stats} />
+
+          {/* Charts Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <ConversionFunnel stats={stats} />
+            <StatusDistribution stats={stats} />
+          </div>
+
+          {/* Applications Over Time */}
+          <ApplicationsChart applications={applications || []} />
+        </>
+      ) : (
+        <div className="flex flex-col items-center justify-center py-16 rounded-lg border-2 border-dashed">
+          <Briefcase className="h-12 w-12 text-muted-foreground mb-4" />
+          <h3 className="text-lg font-semibold mb-2">No applications yet</h3>
+          <p className="text-muted-foreground mb-6 text-center max-w-sm">
+            Start tracking your job applications to see detailed analytics and
+            insights
+          </p>
+          <Button
+            onClick={() => router.push("/applications/new")}
+            className="gap-2"
+          >
+            <Plus className="h-4 w-4" />
+            Add Your First Application
+          </Button>
         </div>
-    );
-}
-
-/**
- * Stat Card Component
- */
-function StatCard({
-    icon,
-    label,
-    value,
-    bgColor,
-}: {
-    icon: React.ReactNode;
-    label: string;
-    value: number;
-    bgColor: string;
-}) {
-    return (
-        <div className="bg-white dark:bg-gray-800 rounded-lg p-6 border border-gray-200 dark:border-gray-700">
-            <div className={`inline-flex p-3 rounded-lg ${bgColor} mb-4`}>
-                {icon}
-            </div>
-            <p className="text-sm text-muted-foreground mb-1">{label}</p>
-            <p className="text-3xl font-bold">{value}</p>
-        </div>
-    );
-}
-
-/**
- * Get status color classes
- */
-function getStatusColor(status: string): string {
-    const colors: Record<string, string> = {
-        applied: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
-        interview: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300",
-        offer: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
-        accepted: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300",
-        rejected: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
-        withdrawn: "bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300",
-    };
-    return colors[status] || colors.applied;
+      )}
+    </div>
+  );
 }

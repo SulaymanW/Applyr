@@ -1,119 +1,139 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { getAuthSessionId } from "@convex-dev/auth/server";
 
 /**
- * Get or create user by Clerk ID
- * This is called when a user first signs in via Clerk
+ * Get current authenticated user
+ * Uses Convex built-in auth
  */
-export const getUserByClerkId = query({
-    args: { clerkId: v.string() },
-    handler: async (ctx, args) => {
-        return await ctx.db
-            .query("users")
-            .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
-            .unique();
-    },
+export const getCurrentUser = query({
+  handler: async (ctx) => {
+    const sessionId = await getAuthSessionId(ctx);
+    if (!sessionId) return null;
+
+    return await ctx.db.get(sessionId);
+  },
 });
 
 /**
- * Create or update user from Clerk data
- */
-export const upsertUser = mutation({
-    args: {
-        clerkId: v.string(),
-        email: v.string(),
-        fullName: v.optional(v.string()),
-        profileImage: v.optional(v.string()),
-    },
-    handler: async (ctx, args) => {
-        const existing = await ctx.db
-            .query("users")
-            .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
-            .unique();
-
-        if (existing) {
-            // Update existing user
-            await ctx.db.patch(existing._id, {
-                email: args.email,
-                fullName: args.fullName,
-                profileImage: args.profileImage,
-            });
-            return existing._id;
-        } else {
-            // Create new user with defaults
-            return await ctx.db.insert("users", {
-                clerkId: args.clerkId,
-                email: args.email,
-                fullName: args.fullName,
-                profileImage: args.profileImage,
-                preferences: {
-                    theme: "system",
-                    emailNotifications: true,
-                    pushNotifications: true,
-                },
-            });
-        }
-    },
-});
-
-/**
- * Get user profile
+ * Get user profile by Convex user ID
  */
 export const getUserProfile = query({
-    args: { userId: v.id("users") },
-    handler: async (ctx, args) => {
-        return await ctx.db.get(args.userId);
-    },
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_user_id", (q) => q.eq("userId", args.userId))
+      .first();
+
+    return profile;
+  },
+});
+
+/**
+ * Get or create user profile
+ * Called when user first signs in
+ */
+export const getOrCreateUserProfile = mutation({
+  args: {
+    email: v.string(),
+    fullName: v.optional(v.string()),
+    profileImage: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const sessionId = await getAuthSessionId(ctx);
+    if (!sessionId) throw new Error("Not authenticated");
+
+    // Check if profile exists
+    const existing = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_user_id", (q) => q.eq("userId", sessionId))
+      .first();
+
+    if (existing) {
+      return existing;
+    }
+
+    // Create new profile
+    const profileId = await ctx.db.insert("userProfiles", {
+      userId: sessionId,
+      email: args.email,
+      fullName: args.fullName,
+      profileImage: args.profileImage,
+    });
+
+    return await ctx.db.get(profileId);
+  },
 });
 
 /**
  * Update user profile
  */
 export const updateUserProfile = mutation({
-    args: {
-        userId: v.id("users"),
-        updates: v.object({
-            fullName: v.optional(v.string()),
-            bio: v.optional(v.string()),
-            location: v.optional(v.string()),
-            phone: v.optional(v.string()),
-            linkedIn: v.optional(v.string()),
-            github: v.optional(v.string()),
-            portfolio: v.optional(v.string()),
-            targetJobTitles: v.optional(v.array(v.string())),
-            salaryRange: v.optional(
-                v.object({
-                    min: v.number(),
-                    max: v.number(),
-                    currency: v.string(),
-                })
-            ),
-        }),
-    },
-    handler: async (ctx, args) => {
-        await ctx.db.patch(args.userId, args.updates);
-        return args.userId;
-    },
+  args: {
+    fullName: v.optional(v.string()),
+    bio: v.optional(v.string()),
+    location: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    linkedIn: v.optional(v.string()),
+    github: v.optional(v.string()),
+    portfolio: v.optional(v.string()),
+    targetJobTitles: v.optional(v.array(v.string())),
+    salaryRange: v.optional(
+      v.object({
+        min: v.number(),
+        max: v.number(),
+        currency: v.string(),
+      })
+    ),
+  },
+  handler: async (ctx, args) => {
+    const sessionId = await getAuthSessionId(ctx);
+    if (!sessionId) throw new Error("Not authenticated");
+
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_user_id", (q) => q.eq("userId", sessionId))
+      .first();
+
+    if (!profile) throw new Error("User profile not found");
+
+    await ctx.db.patch(profile._id, args);
+
+    return await ctx.db.get(profile._id);
+  },
 });
 
 /**
  * Update user preferences
  */
 export const updateUserPreferences = mutation({
-    args: {
-        userId: v.id("users"),
-        preferences: v.object({
-            theme: v.union(v.literal("light"), v.literal("dark"), v.literal("system")),
-            emailNotifications: v.boolean(),
-            pushNotifications: v.boolean(),
-        }),
-    },
-    handler: async (ctx, args) => {
-        await ctx.db.patch(args.userId, {
-            preferences: args.preferences,
-        });
-        return args.userId;
-    },
+  args: {
+    theme: v.union(v.literal("light"), v.literal("dark"), v.literal("system")),
+    emailNotifications: v.optional(v.boolean()),
+    pushNotifications: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const sessionId = await getAuthSessionId(ctx);
+    if (!sessionId) throw new Error("Not authenticated");
+
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_user_id", (q) => q.eq("userId", sessionId))
+      .first();
+
+    if (!profile) throw new Error("User profile not found");
+
+    const preferences = {
+      theme: args.theme,
+      emailNotifications: args.emailNotifications ?? profile.preferences?.emailNotifications ?? true,
+      pushNotifications: args.pushNotifications ?? profile.preferences?.pushNotifications ?? true,
+    };
+
+    await ctx.db.patch(profile._id, { preferences });
+
+    return await ctx.db.get(profile._id);
+  },
 });
 
 /**

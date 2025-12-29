@@ -1,21 +1,27 @@
 import { defineSchema, defineTable } from "convex/server";
+import { authTables } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 
 /**
  * Convex Database Schema for Job Application Tracker
- * 
+ *
  * This schema defines all tables and their relationships for the application.
  * Convex automatically generates TypeScript types from this schema.
+ *
+ * Authentication: Using Convex built-in auth (@convex-dev/auth)
  */
 
 export default defineSchema({
+  // Convex auth tables (handles users, sessions, verification tokens)
+  ...authTables,
+
   /**
-   * Users Table
-   * Stores user profile information and preferences
-   * Authentication handled by Clerk, this stores additional profile data
+   * Users Profile Table
+   * Extends Convex auth with additional profile information
+   * Links to auth.users table via userId
    */
-  users: defineTable({
-    clerkId: v.string(), // Clerk user ID (unique identifier)
+  userProfiles: defineTable({
+    userId: v.id("users"), // Reference to Convex auth user
     email: v.string(),
     fullName: v.optional(v.string()),
     profileImage: v.optional(v.string()),
@@ -41,7 +47,7 @@ export default defineSchema({
       })
     ),
   })
-    .index("by_clerk_id", ["clerkId"]) // Fast lookup by Clerk ID
+    .index("by_user_id", ["userId"]) // Fast lookup by Convex user ID
     .index("by_email", ["email"]), // Fast lookup by email
 
   /**
@@ -234,6 +240,72 @@ export default defineSchema({
     entityId: v.optional(v.string()),
     metadata: v.optional(v.any()),
     timestamp: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_and_timestamp", ["userId", "timestamp"]),
+
+  /**
+   * Job Listings Table
+   * Stores scraped job listings from LinkedIn and other sources
+   * Used for the automation feature to discover and manage job opportunities
+   */
+  jobListings: defineTable({
+    userId: v.id("users"), // Reference to user
+    platform: v.string(), // e.g., "linkedin", "indeed"
+    externalId: v.string(), // Platform's unique job ID
+    jobTitle: v.string(),
+    companyName: v.string(),
+    location: v.optional(v.string()),
+    workArrangement: v.optional(
+      v.union(v.literal("remote"), v.literal("hybrid"), v.literal("onsite"))
+    ),
+    salaryRange: v.optional(v.string()), // e.g., "$100k-$150k"
+    jobUrl: v.string(), // Direct link to job posting
+    description: v.string(), // Full job description
+    postedAt: v.optional(v.number()), // Timestamp when job was posted
+    scrapedAt: v.number(), // Timestamp when we scraped this job
+    matchScore: v.optional(v.number()), // 0-100 AI-calculated fit score
+    status: v.union(
+      v.literal("pending"),
+      v.literal("approved"),
+      v.literal("rejected"),
+      v.literal("applied")
+    ),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_and_status", ["userId", "status"])
+    .index("by_platform_and_external_id", ["platform", "externalId"]),
+
+  /**
+   * Automation Settings Table
+   * Stores user preferences for job scraping and auto-apply automation
+   */
+  automationSettings: defineTable({
+    userId: v.id("users"), // Reference to user (one per user)
+    enabled: v.boolean(), // Master toggle for automation
+    searchFilters: v.object({
+      keywords: v.array(v.string()), // Job title keywords to search for
+      locations: v.array(v.string()), // Preferred job locations
+      workArrangements: v.array(v.string()), // remote, hybrid, onsite
+      salaryMin: v.optional(v.number()), // Minimum salary in cents
+    }),
+    platforms: v.array(v.string()), // Which platforms to scrape: ["linkedin"]
+    maxApplicationsPerDay: v.number(), // Rate limit (e.g., 10)
+    notifyOnNewJobs: v.boolean(), // Send notification when jobs scraped
+  })
+    .index("by_user", ["userId"]),
+
+  /**
+   * Automation Logs Table
+   * Tracks all automation activities for debugging and analytics
+   */
+  automationLogs: defineTable({
+    userId: v.id("users"), // Reference to user
+    action: v.string(), // e.g., "job_scraped", "job_filtered", "ai_analysis"
+    status: v.union(v.literal("success"), v.literal("error")),
+    message: v.string(), // Human-readable message
+    metadata: v.optional(v.any()), // Additional data (job count, error details, etc.)
+    timestamp: v.number(), // When this action occurred
   })
     .index("by_user", ["userId"])
     .index("by_user_and_timestamp", ["userId", "timestamp"]),

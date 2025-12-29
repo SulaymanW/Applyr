@@ -1,20 +1,19 @@
 "use client";
 
 import { ReactNode } from "react";
-import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { ConvexReactClient } from "convex/react";
-import { useAuth } from "@clerk/nextjs";
+import { ConvexAuthProvider } from "@convex-dev/auth/react";
 
 const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
 
 /**
  * Convex Client Provider
- * Integrates Convex with Clerk authentication
+ * Integrates Convex with built-in authentication
  */
 export function ConvexClientProvider({ children }: { children: ReactNode }) {
     return (
-        <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
+        <ConvexAuthProvider client={convex}>
             {children}
-        </ConvexProviderWithClerk>
+        </ConvexAuthProvider>
     );
 }

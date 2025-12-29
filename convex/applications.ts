@@ -1,17 +1,20 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
+import { getAuthSessionId } from "@convex-dev/auth/server";
 
 /**
  * Get all applications for the current user
  */
 export const getApplications = query({
     args: {
-        userId: v.id("users"),
         status: v.optional(v.string()),
         search: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
+        const userId = await getAuthSessionId(ctx);
+        if (!userId) throw new Error("Not authenticated");
+
         let applications;
 
         if (args.status) {
@@ -19,14 +22,14 @@ export const getApplications = query({
             applications = await ctx.db
                 .query("applications")
                 .withIndex("by_user_and_status", (q) =>
-                    q.eq("userId", args.userId).eq("status", args.status!)
+                    q.eq("userId", userId).eq("status", args.status!)
                 )
                 .collect();
         } else {
             // Get all applications for user
             applications = await ctx.db
                 .query("applications")
-                .withIndex("by_user", (q) => q.eq("userId", args.userId))
+                .withIndex("by_user", (q) => q.eq("userId", userId))
                 .collect();
         }
 
@@ -62,11 +65,13 @@ export const getApplication = query({
  * Get application statistics for dashboard
  */
 export const getApplicationStats = query({
-    args: { userId: v.id("users") },
-    handler: async (ctx, args) => {
+    handler: async (ctx) => {
+        const userId = await getAuthSessionId(ctx);
+        if (!userId) throw new Error("Not authenticated");
+
         const applications = await ctx.db
             .query("applications")
-            .withIndex("by_user", (q) => q.eq("userId", args.userId))
+            .withIndex("by_user", (q) => q.eq("userId", userId))
             .collect();
 
         const total = applications.length;
@@ -98,7 +103,6 @@ export const getApplicationStats = query({
  */
 export const createApplication = mutation({
     args: {
-        userId: v.id("users"),
         companyName: v.string(),
         jobTitle: v.string(),
         positionLevel: v.optional(v.string()),
@@ -122,9 +126,13 @@ export const createApplication = mutation({
         appliedAt: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
+        const userId = await getAuthSessionId(ctx);
+        if (!userId) throw new Error("Not authenticated");
+
         const now = Date.now();
 
         const applicationId = await ctx.db.insert("applications", {
+            userId,
             ...args,
             statusHistory: [
                 {
@@ -139,7 +147,7 @@ export const createApplication = mutation({
 
         // Log activity
         await ctx.db.insert("activityLog", {
-            userId: args.userId,
+            userId,
             action: "application_created",
             entityType: "application",
             entityId: applicationId,
