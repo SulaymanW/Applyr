@@ -1,9 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useUser } from "@clerk/nextjs";
-import { useMutation } from "convex/react";
-import { api } from "@/convex/_generated/api";
+import { useState } from "react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { MobileNav } from "@/components/layout/mobile-nav";
@@ -14,22 +11,8 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { user, isLoaded } = useUser();
-  const upsertUser = useMutation(api.users.upsertUser);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-
-  // Sync user data with Convex on login
-  useEffect(() => {
-    if (isLoaded && user) {
-      upsertUser({
-        clerkId: user.id,
-        email: user.primaryEmailAddress?.emailAddress || "",
-        fullName: user.fullName || "",
-        profileImage: user.imageUrl || "",
-      });
-    }
-  }, [isLoaded, user, upsertUser]);
 
   return (
     <div className="min-h-screen bg-background">

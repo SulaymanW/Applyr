@@ -1,6 +1,8 @@
 "use client";
 
-import { useUser, useClerk } from "@clerk/nextjs";
+import { useAuthActions } from "@convex-dev/auth/react";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -24,25 +26,29 @@ import {
 import { getInitials } from "@/lib/utils";
 
 export function UserNav() {
-  const { user } = useUser();
-  const { signOut } = useClerk();
+  const { signOut } = useAuthActions();
+  const currentUser = useQuery(api.users.getCurrentUser);
   const router = useRouter();
 
-  if (!user) return null;
+  if (!currentUser) return null;
 
   const handleSignOut = async () => {
     await signOut();
     router.push("/");
   };
 
+  // For now, use placeholder data since we don't have full profile yet
+  const userEmail = currentUser.email || "user@example.com";
+  const userName = currentUser.name || "User";
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="relative h-9 w-9 rounded-full">
           <Avatar className="h-9 w-9">
-            <AvatarImage src={user.imageUrl} alt={user.fullName || "User"} />
+            <AvatarImage src={currentUser.image} alt={userName} />
             <AvatarFallback>
-              {getInitials(user.fullName || user.primaryEmailAddress?.emailAddress || "U")}
+              {getInitials(userName || userEmail || "U")}
             </AvatarFallback>
           </Avatar>
         </Button>
@@ -51,10 +57,10 @@ export function UserNav() {
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-1">
             <p className="text-sm font-medium leading-none">
-              {user.fullName || "User"}
+              {userName}
             </p>
             <p className="text-xs leading-none text-muted-foreground">
-              {user.primaryEmailAddress?.emailAddress}
+              {userEmail}
             </p>
           </div>
         </DropdownMenuLabel>
