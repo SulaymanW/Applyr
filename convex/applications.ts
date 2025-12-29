@@ -140,11 +140,12 @@ export const createApplication = mutation({
         // Get the actual user ID from the session
         const session = await ctx.db.get(sessionId);
         if (!session || !session.userId) throw new Error("Invalid session");
+        const userId = session.userId;
 
         const now = Date.now();
 
         const applicationId = await ctx.db.insert("applications", {
-            userId: session.userId,
+            userId,
             ...args,
             statusHistory: [
                 {

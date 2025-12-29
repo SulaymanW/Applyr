@@ -1,70 +1,79 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { DocumentUploader } from "@/components/documents/document-uploader";
 import { DocumentCard } from "@/components/documents/document-card";
+import { DocumentPreviewModal } from "@/components/documents/document-preview-modal";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Upload, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
-
-interface Document {
-  id: string;
-  name: string;
-  size: number;
-  type: string;
-  uploadedAt: number;
-  linkedApplications: number;
-}
+import { Id } from "@/convex/_generated/dataModel";
 
 /**
  * Documents Page
  * Allows users to upload and manage documents (resumes, cover letters, etc)
  */
 export default function DocumentsPage() {
-  const [documents, setDocuments] = useState<Document[]>([
-    // Mock data for demonstration
-    {
-      id: "1",
-      name: "Resume_2024.pdf",
-      size: 250000,
-      type: "application/pdf",
-      uploadedAt: Date.now() - 7 * 24 * 60 * 60 * 1000,
-      linkedApplications: 5,
-    },
-    {
-      id: "2",
-      name: "Cover_Letter_Template.docx",
-      size: 45000,
-      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      uploadedAt: Date.now() - 3 * 24 * 60 * 60 * 1000,
-      linkedApplications: 2,
-    },
-  ]);
+  // Fetch documents from Convex
+  const documents = useQuery(api.documents.getDocuments) || [];
+  const generateUploadUrl = useMutation(api.documents.generateUploadUrl);
+  const createDocument = useMutation(api.documents.createDocument);
+  const deleteDocumentMutation = useMutation(api.documents.deleteDocument);
+
   const [isUploading, setIsUploading] = useState(false);
   const [showUploader, setShowUploader] = useState(false);
+  const [previewDocument, setPreviewDocument] = useState<any>(null);
 
   const handleFilesSelected = async (files: File[]) => {
     setIsUploading(true);
 
     try {
-      // Simulate file upload delay
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      // Upload each file to Convex storage
+      for (const file of files) {
+        // Step 1: Generate upload URL
+        const uploadUrl = await generateUploadUrl();
 
-      // Add documents to list
-      const newDocuments: Document[] = files.map((file) => ({
-        id: Math.random().toString(36).substr(2, 9),
-        name: file.name,
-        size: file.size,
-        type: file.type,
-        uploadedAt: Date.now(),
-        linkedApplications: 0,
-      }));
+        // Step 2: Upload file to Convex storage
+        const uploadResult = await fetch(uploadUrl, {
+          method: "POST",
+          headers: { "Content-Type": file.type },
+          body: file,
+        });
 
-      setDocuments([...newDocuments, ...documents]);
+        const { storageId } = await uploadResult.json();
+
+        // Step 3: Determine document type based on filename
+        const fileName = file.name.toLowerCase();
+        let docType: "resume" | "cover_letter" | "certificate" | "portfolio" | "other" = "other";
+
+        if (fileName.includes("resume") || fileName.includes("cv")) {
+          docType = "resume";
+        } else if (fileName.includes("cover")) {
+          docType = "cover_letter";
+        } else if (fileName.includes("certificate") || fileName.includes("cert")) {
+          docType = "certificate";
+        } else if (fileName.includes("portfolio")) {
+          docType = "portfolio";
+        }
+
+        // Step 4: Create document record in database
+        await createDocument({
+          name: file.name,
+          type: docType,
+          fileId: storageId as Id<"_storage">,
+          fileSize: file.size,
+          mimeType: file.type,
+          tags: [],
+          isCurrent: docType === "resume", // Mark resumes as current by default
+        });
+      }
+
       toast.success(`${files.length} file(s) uploaded successfully`);
       setShowUploader(false);
     } catch (error) {
@@ -75,34 +84,47 @@ export default function DocumentsPage() {
     }
   };
 
-  const handleDownload = (id: string) => {
-    const doc = documents.find((d) => d.id === id);
-    if (doc) {
-      toast.success(`Downloading ${doc.name}...`);
-      // In a real app, this would trigger an actual download
+  const handleDownload = async (id: string) => {
+    const doc = documents.find((d) => d._id === id);
+    if (doc && doc.fileId) {
+      // Get the file URL from Convex storage
+      const url = await fetch(`${process.env.NEXT_PUBLIC_CONVEX_URL}/api/storage/${doc.fileId}`);
+      const blob = await url.blob();
+
+      // Create download link
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = downloadUrl;
+      a.download = doc.name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(downloadUrl);
+
+      toast.success(`Downloaded ${doc.name}`);
     }
   };
 
   const handleView = (id: string) => {
-    const doc = documents.find((d) => d.id === id);
+    const doc = documents.find((d) => d._id === id);
     if (doc) {
-      toast.info(`Opening preview for ${doc.name}`);
-      // In a real app, this would open a preview modal
+      setPreviewDocument(doc);
     }
   };
 
-  const handleDelete = (id: string) => {
-    const doc = documents.find((d) => d.id === id);
-    setDocuments(documents.filter((d) => d.id !== id));
-    toast.success(`${doc?.name} deleted`);
+  const handleDelete = async (id: string) => {
+    const doc = documents.find((d) => d._id === id);
+    try {
+      await deleteDocumentMutation({ id: id as Id<"documents"> });
+      toast.success(`${doc?.name} deleted`);
+    } catch (error) {
+      console.error("Delete error:", error);
+      toast.error("Failed to delete document");
+    }
   };
 
-  const resumeCount = documents.filter((d) =>
-    d.name.toLowerCase().includes("resume")
-  ).length;
-  const coverLetterCount = documents.filter((d) =>
-    d.name.toLowerCase().includes("cover")
-  ).length;
+  const resumeCount = documents.filter((d) => d.type === "resume").length;
+  const coverLetterCount = documents.filter((d) => d.type === "cover_letter").length;
   const otherCount = documents.length - resumeCount - coverLetterCount;
 
   return (
@@ -205,11 +227,16 @@ export default function DocumentsPage() {
                 <AnimatePresence>
                   {documents.map((doc) => (
                     <DocumentCard
-                      key={doc.id}
-                      {...doc}
-                      onDownload={() => handleDownload(doc.id)}
-                      onView={() => handleView(doc.id)}
-                      onDelete={() => handleDelete(doc.id)}
+                      key={doc._id}
+                      id={doc._id}
+                      name={doc.name}
+                      size={doc.fileSize || 0}
+                      type={doc.mimeType || ""}
+                      uploadedAt={doc._creationTime}
+                      linkedApplications={doc.linkedApplications?.length || 0}
+                      onDownload={() => handleDownload(doc._id)}
+                      onView={() => handleView(doc._id)}
+                      onDelete={() => handleDelete(doc._id)}
                     />
                   ))}
                 </AnimatePresence>
@@ -221,14 +248,19 @@ export default function DocumentsPage() {
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <AnimatePresence>
                     {documents
-                      .filter((d) => d.name.toLowerCase().includes("resume"))
+                      .filter((d) => d.type === "resume")
                       .map((doc) => (
                         <DocumentCard
-                          key={doc.id}
-                          {...doc}
-                          onDownload={() => handleDownload(doc.id)}
-                          onView={() => handleView(doc.id)}
-                          onDelete={() => handleDelete(doc.id)}
+                          key={doc._id}
+                          id={doc._id}
+                          name={doc.name}
+                          size={doc.fileSize || 0}
+                          type={doc.mimeType || ""}
+                          uploadedAt={doc._creationTime}
+                          linkedApplications={doc.linkedApplications?.length || 0}
+                          onDownload={() => handleDownload(doc._id)}
+                          onView={() => handleView(doc._id)}
+                          onDelete={() => handleDelete(doc._id)}
                         />
                       ))}
                   </AnimatePresence>
@@ -241,14 +273,19 @@ export default function DocumentsPage() {
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <AnimatePresence>
                     {documents
-                      .filter((d) => d.name.toLowerCase().includes("cover"))
+                      .filter((d) => d.type === "cover_letter")
                       .map((doc) => (
                         <DocumentCard
-                          key={doc.id}
-                          {...doc}
-                          onDownload={() => handleDownload(doc.id)}
-                          onView={() => handleView(doc.id)}
-                          onDelete={() => handleDelete(doc.id)}
+                          key={doc._id}
+                          id={doc._id}
+                          name={doc.name}
+                          size={doc.fileSize || 0}
+                          type={doc.mimeType || ""}
+                          uploadedAt={doc._creationTime}
+                          linkedApplications={doc.linkedApplications?.length || 0}
+                          onDownload={() => handleDownload(doc._id)}
+                          onView={() => handleView(doc._id)}
+                          onDelete={() => handleDelete(doc._id)}
                         />
                       ))}
                   </AnimatePresence>
@@ -262,17 +299,20 @@ export default function DocumentsPage() {
                   <AnimatePresence>
                     {documents
                       .filter(
-                        (d) =>
-                          !d.name.toLowerCase().includes("resume") &&
-                          !d.name.toLowerCase().includes("cover")
+                        (d) => d.type !== "resume" && d.type !== "cover_letter"
                       )
                       .map((doc) => (
                         <DocumentCard
-                          key={doc.id}
-                          {...doc}
-                          onDownload={() => handleDownload(doc.id)}
-                          onView={() => handleView(doc.id)}
-                          onDelete={() => handleDelete(doc.id)}
+                          key={doc._id}
+                          id={doc._id}
+                          name={doc.name}
+                          size={doc.fileSize || 0}
+                          type={doc.mimeType || ""}
+                          uploadedAt={doc._creationTime}
+                          linkedApplications={doc.linkedApplications?.length || 0}
+                          onDownload={() => handleDownload(doc._id)}
+                          onView={() => handleView(doc._id)}
+                          onDelete={() => handleDelete(doc._id)}
                         />
                       ))}
                   </AnimatePresence>
@@ -282,6 +322,13 @@ export default function DocumentsPage() {
           </Tabs>
         </>
       )}
+
+      {/* Document Preview Modal */}
+      <DocumentPreviewModal
+        document={previewDocument}
+        open={!!previewDocument}
+        onOpenChange={(open) => !open && setPreviewDocument(null)}
+      />
     </div>
   );
 }

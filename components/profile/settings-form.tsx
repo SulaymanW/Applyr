@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -23,6 +25,14 @@ export function SettingsForm({ onLogout }: SettingsFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
+  // Get current user and profile
+  const currentUser = useQuery(api.users.getCurrentUser);
+  const userProfile = useQuery(
+    api.users.getUserProfile,
+    currentUser ? { userId: currentUser._id } : "skip"
+  );
+  const updatePreferences = useMutation(api.users.updateUserPreferences);
+
   // Notification Settings
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [appNotifications, setAppNotifications] = useState(true);
@@ -34,15 +44,29 @@ export function SettingsForm({ onLogout }: SettingsFormProps) {
   const [analyticsOptIn, setAnalyticsOptIn] = useState(true);
 
   // Preferences
-  const [theme, setTheme] = useState("system");
+  const [theme, setTheme] = useState<"light" | "dark" | "system">("system");
   const [timezone, setTimezone] = useState("UTC");
+
+  // Load preferences from Convex when profile loads
+  useEffect(() => {
+    if (userProfile?.preferences) {
+      setTheme(userProfile.preferences.theme);
+      setEmailNotifications(userProfile.preferences.emailNotifications);
+      setAppNotifications(userProfile.preferences.pushNotifications);
+    }
+  }, [userProfile]);
 
   const handleSaveNotifications = async () => {
     setIsLoading(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await updatePreferences({
+        theme: theme,
+        emailNotifications,
+        pushNotifications: appNotifications,
+      });
       toast.success("Notification settings saved");
     } catch (error) {
+      console.error("Error saving notifications:", error);
       toast.error("Failed to save settings");
     } finally {
       setIsLoading(false);
@@ -52,9 +76,14 @@ export function SettingsForm({ onLogout }: SettingsFormProps) {
   const handleSavePreferences = async () => {
     setIsLoading(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await updatePreferences({
+        theme: theme,
+        emailNotifications,
+        pushNotifications: appNotifications,
+      });
       toast.success("Preferences saved");
     } catch (error) {
+      console.error("Error saving preferences:", error);
       toast.error("Failed to save preferences");
     } finally {
       setIsLoading(false);

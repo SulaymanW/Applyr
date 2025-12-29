@@ -9,9 +9,12 @@ import { LoadingPage } from "@/components/shared/loading-spinner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge, type ApplicationStatus } from "@/components/shared/status-badge";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { AddContactDialog } from "@/components/applications/add-contact-dialog";
+import { AddInterviewDialog } from "@/components/applications/add-interview-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { Badge } from "@/components/ui/badge";
 import { formatRelativeTime, formatCurrency } from "@/lib/utils";
 import {
   MoreHorizontal,
@@ -26,6 +29,13 @@ import {
   Star,
   ChevronLeft,
   ArrowUpRight,
+  Plus,
+  UserPlus,
+  CalendarPlus,
+  Mail,
+  User,
+  Clock,
+  Users,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -41,6 +51,8 @@ export default function ApplicationDetailPage() {
   const params = useParams();
   const router = useRouter();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [addContactOpen, setAddContactOpen] = useState(false);
+  const [addInterviewOpen, setAddInterviewOpen] = useState(false);
 
   const applicationId = params.id as Id<"applications">;
   const application = useQuery(api.applications.getApplication, { id: applicationId });
@@ -306,6 +318,145 @@ export default function ApplicationDetailPage() {
         </CardContent>
       </Card>
 
+      {/* Contacts Section */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-lg">Contacts</CardTitle>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setAddContactOpen(true)}
+              className="gap-2"
+            >
+              <UserPlus className="h-4 w-4" />
+              Add Contact
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {!application.contacts || application.contacts.length === 0 ? (
+            <div className="text-center py-6 text-muted-foreground">
+              <User className="h-8 w-8 mx-auto mb-2 opacity-50" />
+              <p className="text-sm">No contacts added yet</p>
+              <p className="text-xs mt-1">
+                Add recruiters, hiring managers, or other contacts
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {application.contacts.map((contact, index) => (
+                <div
+                  key={index}
+                  className="rounded-lg border p-4 space-y-2 bg-card hover:bg-muted/50 transition-colors"
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center gap-2">
+                      <User className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-medium">{contact.name}</p>
+                        {contact.role && (
+                          <p className="text-sm text-muted-foreground">{contact.role}</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {contact.email && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <Mail className="h-3 w-3 text-muted-foreground" />
+                      <a
+                        href={`mailto:${contact.email}`}
+                        className="text-primary hover:underline"
+                      >
+                        {contact.email}
+                      </a>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Interviews Section */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-lg">Interviews</CardTitle>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setAddInterviewOpen(true)}
+              className="gap-2"
+            >
+              <CalendarPlus className="h-4 w-4" />
+              Add Interview
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {!application.interviews || application.interviews.length === 0 ? (
+            <div className="text-center py-6 text-muted-foreground">
+              <Calendar className="h-8 w-8 mx-auto mb-2 opacity-50" />
+              <p className="text-sm">No interviews scheduled yet</p>
+              <p className="text-xs mt-1">
+                Track phone screens, technical interviews, and more
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {application.interviews.map((interview, index) => (
+                <div
+                  key={index}
+                  className="rounded-lg border p-4 space-y-3 bg-card hover:bg-muted/50 transition-colors"
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="secondary">{interview.type}</Badge>
+                        {interview.completedAt && (
+                          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                            Completed
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {interview.scheduledAt && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <Clock className="h-3 w-3 text-muted-foreground" />
+                      <span>
+                        {new Date(interview.scheduledAt).toLocaleString("en-US", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                    </div>
+                  )}
+
+                  {interview.interviewers && interview.interviewers.length > 0 && (
+                    <div className="flex items-start gap-2 text-sm">
+                      <Users className="h-3 w-3 text-muted-foreground flex-shrink-0 mt-0.5" />
+                      <span className="text-muted-foreground">
+                        {interview.interviewers.join(", ")}
+                      </span>
+                    </div>
+                  )}
+
+                  {interview.notes && (
+                    <div className="text-sm text-muted-foreground border-t pt-3">
+                      <p className="whitespace-pre-wrap">{interview.notes}</p>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Action Buttons */}
       <div className="flex gap-3">
         <Button onClick={handleEdit} className="gap-2">
@@ -317,7 +468,7 @@ export default function ApplicationDetailPage() {
         </Button>
       </div>
 
-      {/* Delete Confirmation Dialog */}
+      {/* Dialogs */}
       <ConfirmDialog
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
@@ -326,6 +477,18 @@ export default function ApplicationDetailPage() {
         confirmText="Delete"
         confirmVariant="destructive"
         onConfirm={handleDelete}
+      />
+
+      <AddContactDialog
+        applicationId={applicationId}
+        open={addContactOpen}
+        onOpenChange={setAddContactOpen}
+      />
+
+      <AddInterviewDialog
+        applicationId={applicationId}
+        open={addInterviewOpen}
+        onOpenChange={setAddInterviewOpen}
       />
     </div>
   );

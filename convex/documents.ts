@@ -1,16 +1,35 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
+import { getAuthSessionId } from "@convex-dev/auth/server";
+
+/**
+ * Generate an upload URL for file storage
+ */
+export const generateUploadUrl = mutation({
+  handler: async (ctx) => {
+    const sessionId = await getAuthSessionId(ctx);
+    if (!sessionId) throw new Error("Not authenticated");
+
+    return await ctx.storage.generateUploadUrl();
+  },
+});
 
 /**
  * Get all documents for the current user
  */
 export const getDocuments = query({
   args: {
-    userId: v.id("users"),
     type: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const sessionId = await getAuthSessionId(ctx);
+    if (!sessionId) throw new Error("Not authenticated");
+
+    const session = await ctx.db.get(sessionId);
+    if (!session || !session.userId) throw new Error("Invalid session");
+    const userId = session.userId;
+
     let documents;
 
     if (args.type) {
@@ -18,14 +37,14 @@ export const getDocuments = query({
       documents = await ctx.db
         .query("documents")
         .withIndex("by_user_and_type", (q) =>
-          q.eq("userId", args.userId).eq("type", args.type as any)
+          q.eq("userId", userId).eq("type", args.type as any)
         )
         .collect();
     } else {
       // Get all documents for user
       documents = await ctx.db
         .query("documents")
-        .withIndex("by_user", (q) => q.eq("userId", args.userId))
+        .withIndex("by_user", (q) => q.eq("userId", userId))
         .collect();
     }
 
@@ -40,12 +59,18 @@ export const getDocuments = query({
  * Get current/active resumes for the user
  */
 export const getCurrentResumes = query({
-  args: { userId: v.id("users") },
-  handler: async (ctx, args) => {
+  handler: async (ctx) => {
+    const sessionId = await getAuthSessionId(ctx);
+    if (!sessionId) return [];
+
+    const session = await ctx.db.get(sessionId);
+    if (!session || !session.userId) return [];
+    const userId = session.userId;
+
     const documents = await ctx.db
       .query("documents")
       .withIndex("by_user_and_current", (q) =>
-        q.eq("userId", args.userId).eq("isCurrent", true)
+        q.eq("userId", userId).eq("isCurrent", true)
       )
       .collect();
 
@@ -90,7 +115,6 @@ export const getApplicationDocuments = query({
  */
 export const createDocument = mutation({
   args: {
-    userId: v.id("users"),
     name: v.string(),
     type: v.union(
       v.literal("resume"),
@@ -99,20 +123,26 @@ export const createDocument = mutation({
       v.literal("portfolio"),
       v.literal("other")
     ),
-    fileId: v.optional(v.id("_storage")),
-    fileUrl: v.optional(v.string()),
-    fileSize: v.optional(v.number()),
-    mimeType: v.optional(v.string()),
+    fileId: v.id("_storage"),
+    fileSize: v.number(),
+    mimeType: v.string(),
     tags: v.optional(v.array(v.string())),
     isCurrent: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    const sessionId = await getAuthSessionId(ctx);
+    if (!sessionId) throw new Error("Not authenticated");
+
+    const session = await ctx.db.get(sessionId);
+    if (!session || !session.userId) throw new Error("Invalid session");
+    const userId = session.userId;
+
     // If this is a resume and marked as current, unset other current resumes
     if (args.type === "resume" && args.isCurrent) {
       const currentResumes = await ctx.db
         .query("documents")
         .withIndex("by_user_and_type", (q) =>
-          q.eq("userId", args.userId).eq("type", "resume")
+          q.eq("userId", userId).eq("type", "resume")
         )
         .collect();
 
@@ -124,11 +154,10 @@ export const createDocument = mutation({
     }
 
     const documentId = await ctx.db.insert("documents", {
-      userId: args.userId,
+      userId,
       name: args.name,
       type: args.type,
       fileId: args.fileId,
-      fileUrl: args.fileUrl,
       fileSize: args.fileSize,
       mimeType: args.mimeType,
       tags: args.tags || [],
@@ -139,7 +168,7 @@ export const createDocument = mutation({
 
     // Log activity
     await ctx.db.insert("activityLog", {
-      userId: args.userId,
+      userId,
       action: "document_uploaded",
       entityType: "document",
       entityId: documentId,
@@ -216,6 +245,11 @@ export const deleteDocument = mutation({
           await ctx.db.patch(appId, { linkedDocuments: updated });
         }
       }
+    }
+
+    // Delete the file from storage if it exists
+    if (document.fileId) {
+      await ctx.storage.delete(document.fileId);
     }
 
     await ctx.db.delete(args.id);
