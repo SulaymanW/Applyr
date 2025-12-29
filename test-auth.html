@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Convex Auth</title>
+</head>
+<body>
+    <h1>Convex Auth Test</h1>
+    <form id="signup">
+        <input type="email" id="email" placeholder="Email" value="test@example.com" required />
+        <input type="password" id="password" placeholder="Password" value="password123" required />
+        <button type="submit">Sign Up</button>
+    </form>
+    <div id="result"></div>
+    
+    <script type="module">
+        const CONVEX_URL = "http://127.0.0.1:3210";
+        document.getElementById('signup').onsubmit = async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            
+            try {
+                const response = await fetch(CONVEX_URL + '/api/auth/password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password, flow: 'signUp' })
+                });
+                const result = await response.json();
+                document.getElementById('result').innerText = JSON.stringify(result, null, 2);
+            } catch (error) {
+                document.getElementById('result').innerText = 'Error: ' + error.message;
+            }
+        };
+    </script>
+</body>
+</html>
